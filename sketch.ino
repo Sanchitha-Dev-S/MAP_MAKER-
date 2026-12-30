@@ -9,15 +9,21 @@ const char* password = "";
 
 WiFiClient client;
 
-const char* SERVER_HOST = "";
-const uint16_t SERVER_PORT = 5000;
+const char* SERVER_HOST = "192.168.100.100";
+const uint16_t SERVER_PORT = 5055;
+
+bool mpuReady = false;
+
 void setup() {
   pinMode(2, OUTPUT); //triger
   pinMode(10, INPUT);//echo
   Serial.begin(115200);
   Wire.begin(8, 9);
   Serial.println("Hello, ESP32-S2!");
-  
+
+  mpuReady = mpu.begin(0x68, &Wire);
+  Serial.println(mpuReady ? "mpu  good" : "fail sensar");
+
   WiFi.begin(ssid, password);
 
   Serial.print("Connecting");
@@ -43,24 +49,13 @@ void loop() {
  long value = pulseIn(10,HIGH);
  long data  = value/58;
  Serial.println(data);
-
- sensors_event_t a, g, temp;
-
- mpu.getEvent(&a, &g, &temp);
-
-  float gyroZ = g.gyro.z * 180.0 / PI;
-
-  Serial.print("Gyro Z: ");
-  Serial.print(gyroZ);
-
-  if (gyroZ > 5) {
-    Serial.println(" | TURN DIRECTION A");
-  }
-  else if (gyroZ < -5) {
-    Serial.println(" | TURN DIRECTION B");
-  }
-  else {
-    Serial.println(" | NO SIGNIFICANT TURN");
+  
+ float gyroZ = 0.0f;
+  if (mpuReady) {
+    sensors_event_t a, g, temp;
+    if (mpu.getEvent(&a, &g, &temp)) {
+      gyroZ = g.gyro.z * 180.0f / PI;
+    }
   }
 
   if(!client.connect(SERVER_HOST,SERVER_PORT)){
@@ -69,8 +64,8 @@ void loop() {
     return;
   }
   
-  String body = "ultra_data=" + String(data) +
-                "&gyro_data=" + String(gyroZ);
+  String body = "{\"ultra_data\":" + String(data) +
+                ",\"gyro_data\":" + String(gyroZ);
    client.println(body);              
   delay(10); // this speeds up the simulation
 }
